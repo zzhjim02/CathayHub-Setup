@@ -98,6 +98,23 @@ def _outer(_exp_ver, _installed_ver, _pkg_specs, _same_pkgs, self):
                 got = str(comp.get('_old_ver') or '').strip()
                 exp = str(comp.get('_new_ver') or '').strip()
                 if got and exp and got.lstrip('vV') == exp.lstrip('vV'):
+                    # CathayFinder 特例：本地是公开版（缺扩展书目库），而本次带了标准版扩展包
+                    # → 即使版本号相同也要勾选安装，把扩展书目库补进去
+                    if cid == 'finder':
+                        try:
+                            _pkgs = getattr(self, 'pkgs', None) or {}
+                            if _pkgs.get('extra'):
+                                _db = os.path.join(loc, 'data', 'db')
+                                _need = False
+                                for _nm in ('aliyun.db', 'baidu_pan.db'):
+                                    _p = os.path.join(_db, _nm)
+                                    if not os.path.isfile(_p) or os.path.getsize(_p) <= 0:
+                                        _need = True
+                                        break
+                                if _need:
+                                    continue
+                        except Exception:
+                            pass
                     same[cid] = loc
         except Exception:
             pass
