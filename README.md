@@ -12,6 +12,7 @@
 | `tools/build_installer.py` | 生成单文件一键安装 exe：PyQt6 向导 + 内嵌数据包（`--icon` 用 `assets/hub_icon.ico`） |
 | `tools/patch_suite_embed.py` | 修补全家桶 `embed.plan_install`：全局放行所有 `version.json` |
 | `tools/patch_suite_legacy.py` | 修补全家桶 `suite` 模块：旧目录纠正、升级前清理旧程序文件、Finder 索引保护 |
+| `tools/patch_suite_version.py` | 修正全家桶内 `hub_wizard` 写死的旧版本号（`APP_VERSION` 与 `version.json` 模板） |
 | `tools/extract_icon.py` | 从旧版 exe 提取原始多尺寸图标（PE 资源 RT_ICON / RT_GROUP_ICON → .ico） |
 | `tools/simulate_upgrade.py` | 无头模拟「旧版已安装」状态，验证升级逻辑（假注册表 + 假目录） |
 | `installer/`、`hub_wizard.py` | 一键安装 exe 的安装核心（检测旧版、清理旧程序文件、保留个人数据、覆盖、回滚） |
@@ -53,6 +54,8 @@
    python tools/patch_suite_embed.py <全家桶.exe> <新全家桶.exe>
    # ② 旧版带版本号目录纠正 + 升级前清理旧程序文件（保留用户文件） + Finder 索引保护
    python tools/patch_suite_legacy.py <上一步产物> <新全家桶.exe>
+   # ③ 修正写死的旧版本号（hub_wizard 的 APP_VERSION / version.json 模板）
+   python tools/patch_suite_version.py <上一步产物> <新全家桶.exe> --module hub_wizard --old 0.5.26 --new 0.5.32
    ```
 
    打完后 `新全家桶.exe --selftest` 应返回 `"ok": true`，并用 `tools/simulate_upgrade.py` 复验。
@@ -69,6 +72,9 @@
   （配置/数据扩展名 + Hub 专属白名单 + `runtime\incoming\`）。
 - **Finder**：`local_files.db`（本地文件库索引）**一律不覆盖**；`aliyun.db`、`baidu_pan.db`
   与公共书目库正常覆盖。
+- **版本号写死**：全家桶 exe 里的 `hub_wizard` 模块把 `APP_VERSION='0.5.26'` 写死，且 `_post` 的
+  PowerShell 模板里 `version.json` 内容也写死 `0.5.26` → 装完注册表 `DisplayVersion` / 界面仍显示 0.5.26。
+  用 `patch_suite_version.py` 替换为 `0.5.32`。数据包/绿色版里的程序文件本身是一致的。
 - **图标**：从旧 exe 用 pefile 提 RT_ICON/RT_GROUP_ICON 拼 .ico；`--icon` 打包。
   资源一致但资源管理器还显示旧图标 → 图标缓存问题（`ie4uinit -show` 或重启 explorer.exe）。
 - **代理（Clash）**：git push 用
