@@ -189,7 +189,7 @@ def __init__(self):
         try:
             _sz = E.sevenz_exe() if hasattr(E, 'sevenz_exe') else ''
             if _sz and os.path.isfile(_sz):
-                _pr = subprocess.run([_sz, 'l', '-slt', '-sccUTF-8', _pkg], capture_output=True)
+                _pr = subprocess.run([_sz, 'l', '-slt', '-sccUTF-8', _pkg], capture_output=True, creationflags=0x08000000)
                 _txt = _pr.stdout.decode('utf-8', 'replace')
                 _cur = None
                 for _ln in _txt.splitlines():
@@ -207,7 +207,7 @@ def __init__(self):
         try:
             _sz = E.sevenz_exe() if hasattr(E, 'sevenz_exe') else ''
             if _sz and os.path.isfile(_sz):
-                _pr = subprocess.run([_sz, 'e', '-so', '-sccUTF-8', _pkg, _rel], capture_output=True)
+                _pr = subprocess.run([_sz, 'e', '-so', '-sccUTF-8', _pkg, _rel], capture_output=True, creationflags=0x08000000)
                 if _pr.returncode == 0:
                     return _pr.stdout.decode('utf-8', 'ignore')
         except Exception:
