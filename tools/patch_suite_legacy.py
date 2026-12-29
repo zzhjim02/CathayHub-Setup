@@ -305,6 +305,11 @@ def __init__(self):
                                 break
                     except Exception:
                         _new = ''
+            try:
+                c['_old_ver'] = _old or ''
+                c['_new_ver'] = _new or ''
+            except Exception:
+                pass
             if _old and _new:
                 if _old.lstrip('vV') == _new.lstrip('vV'):
                     c['title'] = _orig + '（已装 v' + _old + '，无更新）'

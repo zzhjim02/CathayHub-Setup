@@ -42,11 +42,12 @@ def _outer(_UF):
         if cid == 'home' and r.startswith('_internal/data/'):
             return True
         for u in _UF.get(cid, ()):
-            uu = str(u).replace('\\', '/').strip('/').lower()
+            raw = str(u).replace('\\', '/').strip().lower()
+            uu = raw.strip('/')
             if not uu:
                 continue
-            if uu.endswith('/'):
-                if r.startswith(uu):
+            if raw.endswith('/'):
+                if r.startswith(uu + '/'):
                     return True
             elif r == uu:
                 return True
@@ -79,6 +80,91 @@ def _outer(_is_user):
             return True
         return False
     return _ignored
+'''
+
+NEW_DETECT_SAME_SRC = r'''
+def _outer(_exp_ver, _installed_ver, _pkg_specs, _same_pkgs, self):
+    def _detect_same():
+        _ref = (_exp_ver, _installed_ver, _pkg_specs, _same_pkgs, self)
+        same = {}
+        try:
+            for comp in S.COMPONENTS:
+                cid = comp.get('id') or ''
+                if not cid:
+                    continue
+                loc = getattr(getattr(self, 'plan', None), 'locked', {}).get(cid) or ''
+                if not loc or not os.path.isdir(loc):
+                    continue
+                got = str(comp.get('_old_ver') or '').strip()
+                exp = str(comp.get('_new_ver') or '').strip()
+                if got and exp and got.lstrip('vV') == exp.lstrip('vV'):
+                    same[cid] = loc
+        except Exception:
+            pass
+        return same
+    return _detect_same
+'''
+
+NEW_SAME_PKGS_SRC = r'''
+def _outer(_crc_of, _ignored, _load_pkg, _pkg_filtered):
+    def _same_pkgs(cid, loc, specs):
+        try:
+            files = {}
+            for _pp, _pref in specs:
+                _allf = _load_pkg(_pp)
+                if _allf is None:
+                    return False
+                _part = _pkg_filtered(_allf, _pref)
+                if not _part:
+                    return False
+                files.update(_part)
+            if not files:
+                return False
+            for _rel, _meta in files.items():
+                if _ignored(_rel, cid):
+                    continue
+                _fp = os.path.join(loc, _rel.replace('/', os.sep))
+                try:
+                    _st = os.stat(_fp)
+                except OSError:
+                    return False
+                _sz, _mt, _crc = _meta
+                if _st.st_size != _sz:
+                    return False
+                if _mt is not None and abs(_st.st_mtime - _mt) > 2.0:
+                    continue
+                if not _crc:
+                    # 空文件（0 字节）7za 不给 CRC：大小已核对一致，视为相同
+                    if _sz == 0:
+                        continue
+                    return False
+                if _crc_of(_fp) != _crc:
+                    return False
+            _base = loc.rstrip('\\/')
+            _bl = len(_base) + 1
+            _stack = [_base]
+            while _stack:
+                _d = _stack.pop()
+                try:
+                    _it = os.scandir(_d)
+                except OSError:
+                    return False
+                with _it:
+                    for _de in _it:
+                        _isd = _de.is_dir(follow_symlinks=False)
+                        if _isd:
+                            _stack.append(_de.path)
+                            continue
+                        _rel = _de.path[_bl:].replace('\\', '/').lower()
+                        if _rel in files:
+                            continue
+                        if _ignored(_rel, cid):
+                            continue
+                        return False
+            return True
+        except Exception:
+            return False
+    return _same_pkgs
 '''
 
 NEW_SYNC_HOME_SRC = r'''
@@ -125,10 +211,12 @@ def _patch_wizard_co(co: types.CodeType) -> types.CodeType:
     new_is_user = _pick_code(NEW_IS_USER_SRC, "_is_user")
     new_sync = _pick_code(NEW_SYNC_HOME_SRC, "_sync_home_box")
     new_ignored = _pick_code(NEW_IGNORED_SRC, "_ignored")
-    hit_user = hit_text = hit_sync = hit_ignored = False
+    new_same = _pick_code(NEW_SAME_PKGS_SRC, "_same_pkgs")
+    new_detect = _pick_code(NEW_DETECT_SAME_SRC, "_detect_same")
+    hit_user = hit_text = hit_sync = hit_ignored = hit_same = hit_detect = False
 
     def walk(c: types.CodeType) -> types.CodeType:
-        nonlocal hit_user, hit_text, hit_sync, hit_ignored
+        nonlocal hit_user, hit_text, hit_sync, hit_ignored, hit_same, hit_detect
         consts = list(c.co_consts)
         for i, k in enumerate(consts):
             if isinstance(k, types.CodeType):
@@ -144,6 +232,12 @@ def _patch_wizard_co(co: types.CodeType) -> types.CodeType:
                                 elif isinstance(y, types.CodeType) and y.co_name == "_ignored":
                                     inner[x] = new_ignored
                                     hit_ignored = True
+                                elif isinstance(y, types.CodeType) and y.co_name == "_same_pkgs":
+                                    inner[x] = new_same
+                                    hit_same = True
+                                elif isinstance(y, types.CodeType) and y.co_name == "_detect_same":
+                                    inner[x] = new_detect
+                                    hit_detect = True
                             sub[j] = m.replace(co_consts=tuple(inner))
                     consts[i] = k.replace(co_consts=tuple(sub))
                 elif k.co_name == "WelcomePage":
@@ -154,6 +248,8 @@ def _patch_wizard_co(co: types.CodeType) -> types.CodeType:
                             for x, y in enumerate(inner):
                                 if isinstance(y, str) and y == OLD_TEXT:
                                     inner[x] = NEW_TEXT
+                                    hit_text = True
+                                elif isinstance(y, str) and y == NEW_TEXT:
                                     hit_text = True
                             sub[j] = m.replace(co_consts=tuple(inner))
                     consts[i] = k.replace(co_consts=tuple(sub))
@@ -171,8 +267,8 @@ def _patch_wizard_co(co: types.CodeType) -> types.CodeType:
         return c.replace(co_consts=tuple(consts)) if consts != list(c.co_consts) else c
 
     new_co = walk(co)
-    if not (hit_user and hit_text and hit_sync and hit_ignored):
-        raise RuntimeError(f"suite_wizard 替换失败：_is_user={hit_user} _ignored={hit_ignored} 文案={hit_text} sync={hit_sync}")
+    if not (hit_user and hit_text and hit_sync and hit_ignored and hit_same and hit_detect):
+        raise RuntimeError(f"suite_wizard 替换失败：_is_user={hit_user} _ignored={hit_ignored} 文案={hit_text} sync={hit_sync} same={hit_same} detect={hit_detect}")
     return new_co
 
 
