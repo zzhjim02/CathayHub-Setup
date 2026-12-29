@@ -227,7 +227,7 @@ def install(plan, pkgs, on_progress, on_log, cancel_cb):
         moved = []
         dbdir = os.path.join(plan.target_dir('finder'), 'data', 'db')
         if os.path.isdir(dbdir):
-            for nm in ('local_files.db', 'baidu_pan.db'):
+            for nm in ('local_files.db',):
                 fp = os.path.join(dbdir, nm)
                 if os.path.isfile(fp):
                     tmp = fp + '.cathaykeep'
