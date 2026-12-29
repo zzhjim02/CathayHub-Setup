@@ -49,6 +49,116 @@ def __init__(self):
     self.opt_desktop = True
     self.opt_startmenu = True
     self.opt_launch_home = False
+    # 已装版本判定：完全照 CathayHome 的做法，读软件目录里的版本说明文件（不先信注册表）
+    _VER_CFG = {
+        'finder': (r'^CathayFinder.*?(\d+\.\d+\.\d+)', ['使用说明.txt'], r'v?(\d+\.\d+\.\d+)'),
+        'pdg': (r'^CathayPDG.*?(\d+\.\d+\.\d+)', ['使用说明.txt'], r'v(\d+\.\d+\.\d+)'),
+        'ocr': (None, ['README.md'], r'^# .*v(\d+\.\d+\.\d+)'),
+        'ocr_pro': (None, ['README.md'], r'^# .*v(\d+\.\d+\.\d+)'),
+        'shelf': (r'^CathayShelf.*?(\d+\.\d+\.\d+)', ['发行说明_v0.5.2.md', 'CathayShelf/.version'], r'v?(\d+\.\d+\.\d+)'),
+        'hub': (None, ['README.md'], r'v(\d+\.\d+\.\d+)'),
+        'repair': (r'(\d+\.\d+\.\d+)', [], None),
+        'restore': (r'(\d+\.\d+\.\d+)', [], None),
+        'extract': (r'(\d+\.\d+\.\d+)', [], None),
+        'dir': (r'(\d+\.\d+\.\d+)', ['版本.txt'], r'v?(\d+\.\d+\.\d+)'),
+        'home': (None, ['version.json'], r'v?(\d+\.\d+\.\d+)'),
+    }
+
+    def _file_ver(_cid, _loc):
+        import json
+        import re as _re
+        _d = _loc.rstrip('\\/')
+        # 1) version.json 最高优先级（各软件目录下的规范版本说明文件）
+        for _vn in ('version.json', 'Version.json'):
+            _vp = os.path.join(_d, _vn)
+            if os.path.isfile(_vp):
+                try:
+                    with open(_vp, 'r', encoding='utf-8-sig') as _f:
+                        _vt = _f.read()
+                    try:
+                        _vd = json.loads(_vt)
+                        _vv = str(_vd.get('version') or _vd.get('Version') or _vd.get('app_version') or '').strip()
+                    except Exception:
+                        _m = _re.search(r'v?(\d+\.\d+\.\d+)', _vt or '')
+                        _vv = _m.group(1) if _m else ''
+                    if _vv:
+                        return _vv
+                except OSError:
+                    pass
+        # 2) 《校验值.txt》等：首行版本号；给了 SHA256 就与入口 exe 对账，不符作废
+        for _cn in ('校验值.txt', '校验值.md', 'SHA256SUMS.txt', 'sha256.txt'):
+            _cp = os.path.join(_d, _cn)
+            if not os.path.isfile(_cp):
+                continue
+            try:
+                with open(_cp, 'r', encoding='utf-8', errors='ignore') as _f:
+                    _ct = _f.read()
+                _lines = _ct.strip().splitlines()
+                _cm = _re.search(r'v?(\d+\.\d+\.\d+)', _lines[0]) if _lines else None
+                if not _cm:
+                    continue
+                _cv = _cm.group(1)
+                _hs = _re.findall(r'[Ss][Hh][Aa]256[:\s]+([0-9a-fA-F]{64})', _ct)
+                if _hs:
+                    import hashlib
+                    _exe = None
+                    for _en in (('CathayFinder 综合性图书检索引擎.exe',) if _cid == 'finder' else ()):
+                        _p = os.path.join(_d, _en)
+                        if os.path.isfile(_p):
+                            _exe = _p
+                            break
+                    if not _exe:
+                        try:
+                            for _fn in sorted(os.listdir(_d)):
+                                if _fn.lower().endswith('.exe'):
+                                    _exe = os.path.join(_d, _fn)
+                                    break
+                        except OSError:
+                            _exe = None
+                    if not _exe:
+                        continue
+                    try:
+                        _h = hashlib.sha256()
+                        with open(_exe, 'rb') as _f:
+                            for _chunk in iter(lambda: _f.read(1 << 20), b''):
+                                _h.update(_chunk)
+                        if _h.hexdigest().lower() not in [x.lower() for x in _hs]:
+                            continue
+                    except OSError:
+                        continue
+                return _cv
+            except OSError:
+                pass
+        # 3) 照 CathayHome：exe 文件名里的版本号 → 版本说明文件内容 → 目录名里的版本号
+        _cfg = _VER_CFG.get(_cid)
+        if _cfg:
+            _pat, _vfiles, _fpat = _cfg
+            if _pat:
+                try:
+                    for _fn in sorted(os.listdir(_d)):
+                        if _fn.lower().endswith('.exe'):
+                            _m = _re.search(_pat, _fn)
+                            if _m:
+                                return _m.group(1)
+                except OSError:
+                    pass
+            for _vn in (_vfiles or []):
+                _vp = os.path.join(_d, _vn.replace('/', os.sep))
+                if not os.path.isfile(_vp):
+                    continue
+                try:
+                    with open(_vp, 'r', encoding='utf-8', errors='ignore') as _f:
+                        for _ln in _f.read().splitlines()[:8]:
+                            _m = _re.search(_fpat or r'v?(\d+\.\d+\.\d+)', _ln)
+                            if _m:
+                                return _m.group(1)
+                except OSError:
+                    pass
+        _m = _re.search(r'v?(\d+\.\d+\.\d+)', os.path.basename(_d))
+        if _m:
+            return _m.group(1)
+        return ''
+
     try:
         import winreg
         _base = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
@@ -63,19 +173,32 @@ def __init__(self):
             if not _loc:
                 c['title'] = _orig
                 continue
-            _old = ''
-            try:
-                _key = _keys.get(_cid) or ('CathayPLUS.' + _cid)
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _base + '\\' + _key) as _k:
-                    _old = str(winreg.QueryValueEx(_k, 'DisplayVersion')[0] or '').strip()
-            except OSError:
-                _old = ''
+            _old = _file_ver(_cid, _loc)
+            # 次选：PLUS 小工具的集中版本说明 installed_versions.json
             if not _old:
                 try:
                     import json
-                    with open(os.path.join(_loc, 'version.json'), 'r', encoding='utf-8-sig') as _f:
-                        _old = str(json.load(_f).get('version') or '').strip()
+                    _pdir = os.path.dirname(_loc.rstrip('\\/'))
+                    for _dn in os.listdir(_pdir):
+                        if '卸载' not in _dn:
+                            continue
+                        _ivf = os.path.join(_pdir, _dn, 'installed_versions.json')
+                        if os.path.isfile(_ivf):
+                            with open(_ivf, 'r', encoding='utf-8-sig') as _f:
+                                _apps = (json.load(_f).get('apps') or {})
+                            _it = _apps.get(_cid) or {}
+                            _old = str(_it.get('version') or '').strip()
+                            if _old:
+                                break
                 except Exception:
+                    _old = ''
+            # 兜底：注册表 DisplayVersion
+            if not _old:
+                try:
+                    _key = _keys.get(_cid) or ('CathayPLUS.' + _cid)
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _base + '\\' + _key) as _k:
+                        _old = str(winreg.QueryValueEx(_k, 'DisplayVersion')[0] or '').strip()
+                except OSError:
                     _old = ''
             if _cid == 'hub':
                 _new = str(getattr(HW, 'VERSION', '') or '')

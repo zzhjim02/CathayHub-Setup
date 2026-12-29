@@ -89,7 +89,7 @@
 - **版本号写死**：全家桶 exe 里的 `hub_wizard` 模块把 `APP_VERSION='0.5.26'` 写死，且 `_post` 的
   PowerShell 模板里 `version.json` 内容也写死 `0.5.26` → 装完注册表 `DisplayVersion` / 界面仍显示 0.5.26。
   用 `patch_suite_version.py` 替换为 `0.5.32`。数据包/绿色版里的程序文件本身是一致的。
-- **HOME 与升级提示**：`home` 的同版本检测忽略其运行数据 `_internal/data/`，并忽略 `_internal/.cathay_owner` 标记（否则跑了 CathayHome / shelf 永远被判有变化、默认勾选重装）；`home_exe` 优先取本地已装位置（注册表 `CathayPLUS.home`），本地已有/缺 PLUS 包时完成页直接调本地 CathayHome；本地也没有时完成页选项置灰禁用。欢迎页注明：版本不同才覆盖升级、版本相同默认沿用本地；各组件标题显示 `（已装 vX，无更新）` 或 `（已装 vX → 本次 vY）`。
+- **HOME 与升级提示**：`home` 的同版本检测忽略其运行数据 `_internal/data/`，并忽略 `_internal/.cathay_owner` 标记（否则跑了 CathayHome / shelf 永远被判有变化、默认勾选重装）；`home_exe` 优先取本地已装位置（注册表 `CathayPLUS.home`），本地已有/缺 PLUS 包时完成页直接调本地 CathayHome；本地也没有时完成页选项置灰禁用。欢迎页注明：版本不同才覆盖升级、版本相同默认沿用本地；各组件标题显示 `（已装 vX，无更新）` 或 `（已装 vX → 本次 vY）`。**已装版本的判定照 CathayHome：读软件目录下的版本说明文件（`version.json` 最高优先级 → `校验值.txt` → exe 文件名 → `使用说明.txt`/`README.md`/`CathayShelf/.version`/`版本.txt` → 目录名 → `installed_versions.json` → 最后才注册表）。**
 - **图标**：从旧 exe 用 pefile 提 RT_ICON/RT_GROUP_ICON 拼 .ico；`--icon` 打包。
   资源一致但资源管理器还显示旧图标 → 图标缓存问题（`ie4uinit -show` 或重启 explorer.exe）。
 - **代理（Clash）**：git push 用
