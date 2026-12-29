@@ -29,7 +29,7 @@ DIST = os.path.join(_ROOT, "dist")
 BUILD = os.path.join(_ROOT, "build_installer")
 
 
-def build(pkg_path: str, exe_name: str = f"CathayHub {C.VERSION} 安装程序.exe") -> str:
+def build(pkg_path: str, exe_name: str = f"CathayHub 面向人文社科研究的全文检索与阅读工具 {C.VERSION} 一键安装.exe") -> str:
     pkg_path = os.path.abspath(pkg_path)
     if not os.path.isfile(pkg_path):
         raise RuntimeError(f"找不到数据包：{pkg_path}")
@@ -43,6 +43,7 @@ def build(pkg_path: str, exe_name: str = f"CathayHub {C.VERSION} 安装程序.ex
         "--onefile", "--windowed",
         "--name", "CathayHubSetupBase",
         "--add-data", os.path.join(_ROOT, "assets", C.SEVENZIP_EXE) + ";.",
+        "--icon", os.path.join(_ROOT, "assets", "hub_icon.ico"),
         "--distpath", base,
         "--workpath", BUILD,
         "--specpath", BUILD,
