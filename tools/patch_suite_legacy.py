@@ -49,6 +49,59 @@ def __init__(self):
     self.opt_desktop = True
     self.opt_startmenu = True
     self.opt_launch_home = False
+    try:
+        import winreg
+        _base = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+        _keys = {'hub': 'CathayHub', 'finder': 'CathayFinder', 'ocr_pro': 'CathayOCRPro'}
+        for c in COMPONENTS:
+            _cid = c.get('id') or ''
+            _loc = self.locked.get(_cid) or self.legacy.get(_cid)
+            _orig = c.get('_title_orig')
+            if _orig is None:
+                _orig = c.get('title', '')
+                c['_title_orig'] = _orig
+            if not _loc:
+                c['title'] = _orig
+                continue
+            _old = ''
+            try:
+                _key = _keys.get(_cid) or ('CathayPLUS.' + _cid)
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _base + '\\' + _key) as _k:
+                    _old = str(winreg.QueryValueEx(_k, 'DisplayVersion')[0] or '').strip()
+            except OSError:
+                _old = ''
+            if not _old:
+                try:
+                    import json
+                    with open(os.path.join(_loc, 'version.json'), 'r', encoding='utf-8-sig') as _f:
+                        _old = str(json.load(_f).get('version') or '').strip()
+                except Exception:
+                    _old = ''
+            if _cid == 'hub':
+                _new = str(getattr(HW, 'VERSION', '') or '')
+            elif _cid == 'finder':
+                _new = str(getattr(FW, 'VERSION', '') or '')
+            elif _cid == 'ocr_pro':
+                _new = str(PRO_VERSION or '')
+            else:
+                _new = str(c.get('version') or '')
+                if not _new:
+                    try:
+                        for _a in C.APPS:
+                            if _a.get('id') == _cid:
+                                _new = str(_a.get('version') or '')
+                                break
+                    except Exception:
+                        _new = ''
+            if _old and _new:
+                if _old.lstrip('vV') == _new.lstrip('vV'):
+                    c['title'] = _orig + '（已装 v' + _old + '，无更新）'
+                else:
+                    c['title'] = _orig + '（已装 v' + _old + ' → 本次 v' + _new + '）'
+            else:
+                c['title'] = _orig
+    except Exception:
+        pass
 '''
 
 NEW_RUN_SRC = r'''

@@ -54,6 +54,33 @@ def _outer(_UF):
     return _is_user
 '''
 
+NEW_IGNORED_SRC = r'''
+def _outer(_is_user):
+    def _ignored(rel, cid):
+        r = str(rel).replace('\\', '/').strip('/').lower()
+        if not r:
+            return True
+        base = r.rsplit('/', 1)[-1]
+        if base == 'version.json':
+            return True
+        if base.endswith('.log') or '.log.' in base or base.endswith('.faulthandler'):
+            return True
+        if base in ('7za.exe', 'cathayfindersetup.exe'):
+            return True
+        if r.startswith('logs/') or '/logs/' in r:
+            return True
+        if r.startswith('runtime/incoming/'):
+            return True
+        if base.endswith(('.db-wal', '.db-shm', '.db-journal', '.db.bak', '.tmp', '.bak')):
+            return True
+        if base == '.cathay_owner':
+            return True
+        if _is_user(rel, cid):
+            return True
+        return False
+    return _ignored
+'''
+
 NEW_SYNC_HOME_SRC = r'''
 def _sync_home_box(self):
     root = self.st.plan.parent_of('home')
@@ -97,10 +124,11 @@ def _patch_suite_co(co: types.CodeType) -> types.CodeType:
 def _patch_wizard_co(co: types.CodeType) -> types.CodeType:
     new_is_user = _pick_code(NEW_IS_USER_SRC, "_is_user")
     new_sync = _pick_code(NEW_SYNC_HOME_SRC, "_sync_home_box")
-    hit_user = hit_text = hit_sync = False
+    new_ignored = _pick_code(NEW_IGNORED_SRC, "_ignored")
+    hit_user = hit_text = hit_sync = hit_ignored = False
 
     def walk(c: types.CodeType) -> types.CodeType:
-        nonlocal hit_user, hit_text, hit_sync
+        nonlocal hit_user, hit_text, hit_sync, hit_ignored
         consts = list(c.co_consts)
         for i, k in enumerate(consts):
             if isinstance(k, types.CodeType):
@@ -113,6 +141,9 @@ def _patch_wizard_co(co: types.CodeType) -> types.CodeType:
                                 if isinstance(y, types.CodeType) and y.co_name == "_is_user":
                                     inner[x] = new_is_user
                                     hit_user = True
+                                elif isinstance(y, types.CodeType) and y.co_name == "_ignored":
+                                    inner[x] = new_ignored
+                                    hit_ignored = True
                             sub[j] = m.replace(co_consts=tuple(inner))
                     consts[i] = k.replace(co_consts=tuple(sub))
                 elif k.co_name == "WelcomePage":
@@ -140,8 +171,8 @@ def _patch_wizard_co(co: types.CodeType) -> types.CodeType:
         return c.replace(co_consts=tuple(consts)) if consts != list(c.co_consts) else c
 
     new_co = walk(co)
-    if not (hit_user and hit_text and hit_sync):
-        raise RuntimeError(f"suite_wizard 替换失败：_is_user={hit_user} 文案={hit_text} sync={hit_sync}")
+    if not (hit_user and hit_text and hit_sync and hit_ignored):
+        raise RuntimeError(f"suite_wizard 替换失败：_is_user={hit_user} _ignored={hit_ignored} 文案={hit_text} sync={hit_sync}")
     return new_co
 
 
