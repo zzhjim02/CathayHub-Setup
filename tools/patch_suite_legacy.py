@@ -159,6 +159,92 @@ def __init__(self):
             return _m.group(1)
         return ''
 
+    # 数据包内每个软件的版本说明文件（照 CathayHome；shelf 的版本号看 CathayShelf/.version）
+    _PKG_VER_FILE = {
+        'shelf': 'CathayShelf/.version',
+        'pdg': '使用说明.txt',
+        'ocr': 'README.md',
+        'dir': '版本.txt',
+    }
+    _PKG_SRC_DIR = {'ocr': 'ocr_lite'}
+
+    def _crc32_file(_p):
+        import zlib
+        try:
+            _h = 0
+            with open(_p, 'rb') as _f:
+                for _cc in iter(lambda: _f.read(1 << 20), b''):
+                    _h = zlib.crc32(_cc, _h)
+            return '%08X' % (_h & 0xFFFFFFFF)
+        except OSError:
+            return ''
+
+    def _pkg_crc_map(_pkg):
+        import subprocess
+        _g = globals()
+        _c = _g.get('_LAST_PLUS_CRC')
+        if isinstance(_c, dict):
+            return _c
+        _m = {}
+        try:
+            _sz = E.sevenz_exe() if hasattr(E, 'sevenz_exe') else ''
+            if _sz and os.path.isfile(_sz):
+                _pr = subprocess.run([_sz, 'l', '-slt', '-sccUTF-8', _pkg], capture_output=True)
+                _txt = _pr.stdout.decode('utf-8', 'replace')
+                _cur = None
+                for _ln in _txt.splitlines():
+                    if _ln.startswith('Path = '):
+                        _cur = _ln[7:].strip().replace('/', '\\').lower()
+                    elif _ln.startswith('CRC = ') and _cur:
+                        _m[_cur] = _ln[6:].strip().upper()
+        except Exception:
+            pass
+        _g['_LAST_PLUS_CRC'] = _m
+        return _m
+
+    def _pkg_read_text(_pkg, _rel):
+        import subprocess
+        try:
+            _sz = E.sevenz_exe() if hasattr(E, 'sevenz_exe') else ''
+            if _sz and os.path.isfile(_sz):
+                _pr = subprocess.run([_sz, 'e', '-so', '-sccUTF-8', _pkg, _rel], capture_output=True)
+                if _pr.returncode == 0:
+                    return _pr.stdout.decode('utf-8', 'ignore')
+        except Exception:
+            pass
+        return ''
+
+    def _pkg_new_ver(_cid, _old, _loc):
+        # 本次（数据包内）版本：对用版本说明文件的软件，比对包内文件与已装文件 CRC；
+        # 一致说明数据包未改该文件 → 本次版本 == 已装版本；不一致才解包读内容。
+        try:
+            _pk = globals().get('_LAST_PKGS') or {}
+            _pp = _pk.get('plus') or ''
+            if not _pp or not _old or not os.path.isfile(_pp):
+                return ''
+            _rel = _PKG_VER_FILE.get(_cid)
+            if not _rel:
+                return ''
+            _inst = os.path.join(_loc, _rel.replace('/', os.sep))
+            if not os.path.isfile(_inst):
+                return ''
+            _src = _PKG_SRC_DIR.get(_cid, _cid)
+            _key = (_src + '\\' + _rel.replace('/', '\\')).lower()
+            _cm = _pkg_crc_map(_pp)
+            if _cm and _cm.get(_key) == _crc32_file(_inst):
+                return _old
+            _txt = _pkg_read_text(_pp, (_src + '/' + _rel))
+            if _txt:
+                _cfg = _VER_CFG.get(_cid) or (None, None, None)
+                _fpat = _cfg[2] or r'v?(\d+\.\d+\.\d+)'
+                for _ln in _txt.splitlines()[:8]:
+                    _m = re.search(_fpat, _ln)
+                    if _m:
+                        return _m.group(1)
+        except Exception:
+            pass
+        return ''
+
     try:
         import winreg
         _base = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
@@ -207,7 +293,10 @@ def __init__(self):
             elif _cid == 'ocr_pro':
                 _new = str(PRO_VERSION or '')
             else:
-                _new = str(c.get('version') or '')
+                # 本次版本优先按数据包内的版本说明文件判定（shelf 看 CathayShelf/.version）
+                _new = _pkg_new_ver(_cid, _old, _loc)
+                if not _new:
+                    _new = str(c.get('version') or '')
                 if not _new:
                     try:
                         for _a in C.APPS:
@@ -470,12 +559,21 @@ def pick_code(src: str, name: str) -> types.CodeType:
     raise RuntimeError(f"编译后找不到 {name}")
 
 
+NEW_SCAN_SRC = r'''
+def scan_packages(exe_path):
+    _r = E.scan_packages(exe_path)
+    globals()['_LAST_PKGS'] = _r
+    return _r
+'''
+
+
 def patch_suite(co_old: types.CodeType) -> types.CodeType:
     new_init = pick_code(NEW_INIT_SRC, "__init__")
     new_run = pick_code(NEW_RUN_SRC, "_run_plus")
     new_install = pick_code(NEW_INSTALL_SRC, "install")
+    new_scan = pick_code(NEW_SCAN_SRC, "scan_packages")
     consts = list(co_old.co_consts)
-    hit_init = hit_run = hit_install = False
+    hit_init = hit_run = hit_install = hit_scan = False
     for i, c in enumerate(consts):
         if isinstance(c, types.CodeType) and c.co_name == "Plan":
             cc = list(c.co_consts)
@@ -490,8 +588,11 @@ def patch_suite(co_old: types.CodeType) -> types.CodeType:
         elif isinstance(c, types.CodeType) and c.co_name == "install":
             consts[i] = new_install
             hit_install = True
-    if not (hit_init and hit_run and hit_install):
-        raise RuntimeError(f"替换失败：init={hit_init} run={hit_run} install={hit_install}")
+        elif isinstance(c, types.CodeType) and c.co_name == "scan_packages":
+            consts[i] = new_scan
+            hit_scan = True
+    if not (hit_init and hit_run and hit_install and hit_scan):
+        raise RuntimeError(f"替换失败：init={hit_init} run={hit_run} install={hit_install} scan={hit_scan}")
     return co_old.replace(co_consts=tuple(consts))
 
 
