@@ -98,17 +98,31 @@ def _outer(_exp_ver, _installed_ver, _pkg_specs, _same_pkgs, self):
                 got = str(comp.get('_old_ver') or '').strip()
                 exp = str(comp.get('_new_ver') or '').strip()
                 if got and exp and got.lstrip('vV') == exp.lstrip('vV'):
-                    # CathayFinder 特例：本地是公开版（缺扩展书目库），而本次带了标准版扩展包
-                    # → 即使版本号相同也要勾选安装，把扩展书目库补进去
+                    # CathayFinder 特例：公开版与标准版的唯一区别 = 安装目录里有没有
+                    # 标准版扩展数据包独有的那几个文件；缺（且本次带了扩展包）→ 即使
+                    # 版本号相同也要勾选安装，把扩展书目库补进去
                     if cid == 'finder':
                         try:
                             _pkgs = getattr(self, 'pkgs', None) or {}
-                            if _pkgs.get('extra'):
-                                _db = os.path.join(loc, 'data', 'db')
+                            _xp = _pkgs.get('extra')
+                            if _xp:
+                                _files = []
+                                try:
+                                    for _it in (E.list_archive_details(_xp) or []):
+                                        _r = str(_it[0]).replace('\\', '/').strip('/')
+                                        _sz = int(_it[1] or 0)
+                                        if _sz <= 0:
+                                            continue
+                                        if _r.rsplit('/', 1)[-1].lower() == 'version.json':
+                                            continue
+                                        _files.append(_r)
+                                except Exception:
+                                    _files = []
+                                if not _files:
+                                    _files = ['data/db/aliyun.db', 'data/db/baidu_pan.db']
                                 _need = False
-                                for _nm in ('aliyun.db', 'baidu_pan.db'):
-                                    _p = os.path.join(_db, _nm)
-                                    if not os.path.isfile(_p) or os.path.getsize(_p) <= 0:
+                                for _r in _files:
+                                    if not os.path.isfile(os.path.join(loc, _r.replace('/', os.sep))):
                                         _need = True
                                         break
                                 if _need:
