@@ -60,6 +60,17 @@
 
    打完后 `新全家桶.exe --selftest` 应返回 `"ok": true`，并用 `tools/simulate_upgrade.py` 复验。
 
+## 硬规则：绝不写死版本号（2026-12-29 定）
+
+**版本号禁止硬编码在任何代码/模板里。** 唯一来源是 `version.json`（或由它注入的单一常量），
+界面文案、注册表 `DisplayVersion`、安装后写入目录的 `version.json`、数据包版本必须全部从它读取。
+
+- 反例（全家桶原装 `hub_wizard` 的教训）：模块顶层 `APP_VERSION='0.5.26'` 与 `_post` 的 PowerShell
+  模板里 `{"version": "0.5.26"}` 写死 → 装完注册表/界面/`version.json` 全是 0.5.26。
+- 每次发版后：在 exe 的 PYZ 模块与所有脚本里全局搜索旧版本字符串，确认残留为 0；
+  `tools/patch_suite_version.py` 及 `tools/simulate_upgrade.py` 的版本检查都应覆盖这一点。
+- 给新版软件打包时，`build_package.py` 的版本取源目录 `version.json`，不接受手填常量。
+
 ## 关键结论（速查）
 
 - **全家桶识别**：只看 `.cathaydata` 归档清单的内容特征，文件名任意；扩展名必须 `.cathaydata`。

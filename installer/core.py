@@ -545,7 +545,7 @@ class Installer:
                         os.rmdir(root)
                 except OSError:
                     pass
-        # 清掉注册表卸载项（安装结束会重写为 0.5.32；失败回滚会恢复快照）
+        # 清掉注册表卸载项（安装结束会重写为新版本；失败回滚会恢复快照）
         if self._reg_snapshot is None:
             self._reg_snapshot = read_reg(self.opts.reg_key) or None
         rk = ps_reg_path(self.opts.reg_key)

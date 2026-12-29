@@ -6,11 +6,38 @@
 """
 from __future__ import annotations
 
+import json
 import os
+import sys
+
+
+def _load_version() -> str:
+    """版本号唯一来源：version.json（禁止在代码里写死版本号）。"""
+    cands = []
+    meipass = getattr(sys, "_MEIPASS", "")
+    if meipass:
+        cands.append(os.path.join(meipass, "version.json"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands += [
+        os.path.join(here, "version.json"),
+        os.path.join(os.path.dirname(here), "version.json"),
+        os.path.join(os.getcwd(), "version.json"),
+    ]
+    for p in cands:
+        if p and os.path.isfile(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    v = str(json.load(f).get("version") or "").strip()
+                if v:
+                    return v
+            except Exception:
+                pass
+    raise RuntimeError("找不到 version.json：版本号必须来自 version.json，禁止写死")
+
 
 # ── 产品身份 ────────────────────────────────────────────────
 APP_ID = "hub"
-VERSION = "0.5.32"
+VERSION = _load_version()
 APP_TITLE = "CathayHub 安装"
 DISPLAY_NAME = "CathayHub 学术书库工具"
 PUBLISHER = "Cathay"

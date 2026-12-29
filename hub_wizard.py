@@ -54,7 +54,7 @@ def selftest() -> int:
 
     def c_version():
         import re
-        ok = bool(re.fullmatch(r"\d+\.\d+(\.\d+){0,2}", C.VERSION)) and C.VERSION == "0.5.32"
+        ok = bool(re.fullmatch(r"\d+\.\d+(\.\d+){0,2}", C.VERSION))
         return ok, C.VERSION
 
     def c_7za():
@@ -214,7 +214,7 @@ def gui_main(pkg_path: str | None = None) -> int:
         QMessageBox.critical(
             None, C.APP_TITLE,
             f"数据包版本是 {ctx.version}，与本安装程序 {C.VERSION} 不匹配。\n\n"
-            f"请使用配套的「{C.PACKAGE_NAME}」，或下载完整的 0.5.32 安装包。"
+            f"请使用配套的「{C.PACKAGE_NAME}」，或下载完整的 {C.VERSION} 安装包。"
         )
         return 1
     low = {x.lower() for x in ctx.allowed}

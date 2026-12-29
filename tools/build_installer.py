@@ -2,10 +2,10 @@
 """把安装向导打包成单文件安装程序，并把 .cathaydata 数据包内嵌到 exe 末尾。
 
 用法：
-    python tools/build_installer.py [--pkg dist/CathayHub 0.5.32 程序数据包.cathaydata]
+    python tools/build_installer.py [--pkg dist/CathayHub <版本> 程序数据包.cathaydata]
 
 产物：
-    dist/CathayHub 0.5.32 安装程序.exe
+    dist/CathayHub 面向人文社科研究的全文检索与阅读工具 <版本> 一键安装.exe
         —— 单文件即可完成全新安装与无痛更新（也可与外部同名数据包并存）。
 """
 from __future__ import annotations
@@ -43,6 +43,7 @@ def build(pkg_path: str, exe_name: str = f"CathayHub 面向人文社科研究的
         "--onefile", "--windowed",
         "--name", "CathayHubSetupBase",
         "--add-data", os.path.join(_ROOT, "assets", C.SEVENZIP_EXE) + ";.",
+        "--add-data", os.path.join(_ROOT, "version.json") + ";.",
         "--icon", os.path.join(_ROOT, "assets", "hub_icon.ico"),
         "--distpath", base,
         "--workpath", BUILD,

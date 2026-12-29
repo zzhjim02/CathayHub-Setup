@@ -2,7 +2,7 @@
 """把 CathayHub 发行目录打成 `.cathaydata` 数据包（7z）。
 
 用法：
-    python tools/build_package.py --src "<CathayHub 0.5.32 发行目录>" --out dist/CathayHub 0.5.32 程序数据包.cathaydata
+    python tools/build_package.py --src "<CathayHub 发行目录>" --out dist/CathayHub <版本> 程序数据包.cathaydata
 
 规则与安装程序白名单一致：只收程序本体、运行环境、检索组件、文档与
 只读参考配置；个人数据（索引库、设置、路径映射、搜索历史）一律不进包，
