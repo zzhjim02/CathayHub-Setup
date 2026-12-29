@@ -16,11 +16,18 @@ import sys
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(TESTS)
-PKG = os.path.join(ROOT, "dist", "CathayHub 0.5.32 程序数据包.cathaydata")
+import glob as _glob
+_pkgs = sorted(_glob.glob(os.path.join(ROOT, "dist", "CathayHub * 程序数据包.cathaydata")))
+PKG = os.environ.get("CATHAY_PKG") or (_pkgs[-1] if _pkgs else "")
 OLD_PKG = os.path.join(TESTS, "old_526.cathaydata")
-DELIVERY = r"D:\我的软件创作库\CathayHub 面向人文社科研究者的学术书库浏览、搜索与阅读工具\CathayHub-v0.5.32-纪年大事记与体验增强版"
+# 交付目录（绿色版）不写死：用环境变量 CATHAY_DELIVERY 指定；未设时跳过与交付目录比对的断言
+DELIVERY = os.environ.get("CATHAY_DELIVERY", "")
 PY = sys.executable
-SEVENZIP = r"C:\Program Files\7-Zip\7z.exe"
+SEVENZIP = os.path.join(ROOT, "assets", "7za.exe")
+try:
+    PKG_VER = json.load(open(os.path.join(ROOT, "version.json"), encoding="utf-8"))["version"]
+except Exception:
+    PKG_VER = ""
 
 
 def md5(p: str) -> str:
@@ -117,11 +124,12 @@ def phase_fresh():
                 "reg_key": r"HKCU\Software\CathaySetupTest\Fresh",
                 "opt_desktop": False, "opt_startmenu": False, "opt_launch": False}, "fresh")
     t = res["target"]
-    assert json.load(open(os.path.join(t, "version.json"), encoding="utf-8"))["version"] == "0.5.32"
-    assert md5(os.path.join(t, "CathayHub Viewer 学术书库阅读工具.exe")) == \
-           md5(os.path.join(DELIVERY, "CathayHub Viewer 学术书库阅读工具.exe"))
-    assert md5(os.path.join(t, "CathayHub Search 学术书库搜索工具.exe")) == \
-           md5(os.path.join(DELIVERY, "CathayHub Search 学术书库搜索工具.exe"))
+    assert json.load(open(os.path.join(t, "version.json"), encoding="utf-8"))["version"] == PKG_VER
+    if DELIVERY:
+        assert md5(os.path.join(t, "CathayHub Viewer 学术书库阅读工具.exe")) == \
+               md5(os.path.join(DELIVERY, "CathayHub Viewer 学术书库阅读工具.exe"))
+        assert md5(os.path.join(t, "CathayHub Search 学术书库搜索工具.exe")) == \
+               md5(os.path.join(DELIVERY, "CathayHub Search 学术书库搜索工具.exe"))
     assert os.path.isfile(os.path.join(root, "CathayHub 卸载", "uninstall.ps1"))
     assert not res["relocated_from"], "全新安装不应迁移真实旧版"
     print("[fresh] 版本/主程序/卸载脚本：OK")
@@ -135,9 +143,10 @@ def phase_upgrade():
                 "reg_key": r"HKCU\Software\CathaySetupTest\Upgrade",
                 "opt_desktop": False, "opt_startmenu": False, "opt_launch": False}, "upgrade")
     assert res["target"] == target
-    assert json.load(open(os.path.join(target, "version.json"), encoding="utf-8"))["version"] == "0.5.32"
-    assert md5(os.path.join(target, "CathayHub Viewer 学术书库阅读工具.exe")) == \
-           md5(os.path.join(DELIVERY, "CathayHub Viewer 学术书库阅读工具.exe"))
+    assert json.load(open(os.path.join(target, "version.json"), encoding="utf-8"))["version"] == PKG_VER
+    if DELIVERY:
+        assert md5(os.path.join(target, "CathayHub Viewer 学术书库阅读工具.exe")) == \
+               md5(os.path.join(DELIVERY, "CathayHub Viewer 学术书库阅读工具.exe"))
     assert len(res["preserved"]) >= 8, f"保留项偏少：{res['preserved']}"
     check_sentinels(target, sentinels)
     assert not os.path.exists(os.path.join(target, r"_internal_viewer\obsolete_526.dll")), \
@@ -180,7 +189,7 @@ def phase_relocate():
     t = res["target"]
     assert res["relocated_from"] == old_target
     assert not os.path.isdir(old_target), "换目录成功后应清理旧程序目录"
-    assert json.load(open(os.path.join(t, "version.json"), encoding="utf-8"))["version"] == "0.5.32"
+    assert json.load(open(os.path.join(t, "version.json"), encoding="utf-8"))["version"] == PKG_VER
     check_sentinels(t, sentinels)
     print("[relocate] 个人数据迁移 + 旧目录清理：OK")
 

@@ -31,7 +31,6 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 ASSETS = os.path.join(ROOT, "assets")
-DEFAULT_EXE = r"Z:\个人资料本地备份库\Cathay 全家桶安装程序.exe"
 
 
 def read_archive(data: bytes):
@@ -191,20 +190,20 @@ def check_finder_protect(suite, root: str, main_pkg: str, extra_pkg: str) -> Non
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--exe", default=DEFAULT_EXE)
-    ap.add_argument("--hub-pkg", default=r"Z:\个人资料本地备份库\CathayHub 0.5.32 程序数据包.cathaydata")
-    ap.add_argument("--finder-main", default=r"Z:\个人资料本地备份库\CathayFinder 1.2.4 安装程序数据包.cathaydata")
-    ap.add_argument("--finder-extra", default=r"Z:\个人资料本地备份库\CathayFinder 1.2.4 标准版安装程序扩展数据包.cathaydata")
+    ap.add_argument("--exe", required=True, help="已打补丁的全家桶安装程序.exe（必填）")
+    ap.add_argument("--hub-pkg", default=None, help="CathayHub 数据包（可选；不给则跳过）")
+    ap.add_argument("--finder-main", default=None, help="Finder 主数据包（可选）")
+    ap.add_argument("--finder-extra", default=None, help="Finder 扩展数据包（可选）")
     args = ap.parse_args()
     mods = load_modules(args.exe)
     scratch = os.path.join(ROOT, "_test", "_sim_" + str(os.getpid()))
     try:
-        if os.path.isfile(args.hub_pkg):
+        if args.hub_pkg and os.path.isfile(args.hub_pkg):
             check_hub_pkg(mods["embed"], args.hub_pkg)
         else:
-            print("[hub] 跳过：未找到数据包", args.hub_pkg)
+            print("[hub] 跳过：未提供或未找到数据包", args.hub_pkg or "（--hub-pkg）")
         check_plus_legacy(mods["suite"], os.path.join(scratch, "plus"))
-        if os.path.isfile(args.finder_main) and os.path.isfile(args.finder_extra):
+        if args.finder_main and args.finder_extra and os.path.isfile(args.finder_main) and os.path.isfile(args.finder_extra):
             check_finder_protect(mods["suite"], os.path.join(scratch, "finder"), args.finder_main, args.finder_extra)
         else:
             print("[finder] 跳过：未找到 Finder 数据包")

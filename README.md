@@ -36,7 +36,7 @@
 2. **验证全家桶能识别**（原装 `embed` 逻辑：`classify_archive` → `hub`；
    `plan_install(pkg,'hub')` 的 `allowed` 应含 `version.json`、`unknown` 为 0）
 
-3. **放入 `Z:\个人资料本地备份库`**，与 `Cathay 全家桶安装程序.exe` 同目录。
+3. **把数据包放到 `Cathay 全家桶安装程序.exe` 所在的那个目录**（与安装程序同目录；目录位置不固定、不写死，按实际环境决定）。
    文件名可以改，`.cathaydata` 扩展名必须保留（全家桶按归档内容特征识别，不看文件名）。
 
 4. **需要单文件一键安装 exe 时**
@@ -90,12 +90,12 @@
 
 2. 解释器：`C:\Users\zzhjim\AppData\Local\Python\pythoncore-3.14-64\python.exe`（Python 3.14，已装 PyQt6 / PyInstaller / pefile）。
 3. 原料：
-   - 软件交付目录（绿色版）：`D:\我的软件创作库\CathayHub 面向人文社科研究者的学术书库浏览、搜索与阅读工具\CathayHub 面向人文社科研究的全文检索与阅读工具 <版本> 绿色版`
-   - 数据包/安装程序输出目录：`Z:\个人资料本地备份库\`（全家桶 `Cathay 全家桶安装程序.exe` 与各 `.cathaydata` 都在那儿）
+   - 软件交付目录（绿色版）：按实际环境用 `build_package.py --src "<交付目录>"` 传入（路径不写死）
+   - 数据包/安装程序输出目录：由 `build_package.py --out` / `build_installer.py --pkg` 指定（不写死盘符/目录）；把产物放到 `Cathay 全家桶安装程序.exe` 所在目录即可
    - `assets/7za.exe`、`assets/hub_icon.ico` 已随仓库提供。
-4. 流程就是上面 SOP 的 1→5 步：`build_package.py` → 放 Z 盘 →（需要时）`build_installer.py` →
+4. 流程就是上面 SOP 的 1→5 步：`build_package.py` → 把数据包放到全家桶安装程序所在目录 →（需要时）`build_installer.py` →
    对全家桶按顺序跑 `patch_suite_embed.py` → `patch_suite_legacy.py` → `patch_suite_version.py` → `patch_suite_home.py` →
-   `--selftest` → `python tools/simulate_upgrade.py` → 替换 Z 盘文件 → 本仓库 `git push`。
+   `--selftest` → `python tools/simulate_upgrade.py --exe <打完补丁的全家桶.exe>` → 用新文件替换交付目录里的旧文件 → 本仓库 `git push`。
 5. 必须遵守的硬规则（详见「关键结论」）：
    - 不写死版本号：唯一来源 `version.json` / 数据包里的版本说明文件。
    - 无痛更新：保留用户数据（索引库/设置/别名表/`runtime\incoming\`/`local_files.db` 一律不覆盖）、删旧程序文件、

@@ -213,6 +213,8 @@ def patch_exe(src: str, dst: str):
 
 
 if __name__ == "__main__":
-    src = r"Z:\个人资料本地备份库\Cathay 全家桶安装程序.exe"
-    dst = sys.argv[1] if len(sys.argv) > 1 else r"D:\我的软件创作库\CathaySetup\dist\Cathay 全家桶安装程序.exe"
+    if len(sys.argv) < 2:
+        raise SystemExit("用法: python tools/patch_suite_embed.py <原全家桶.exe> [输出.exe]")
+    src = sys.argv[1]
+    dst = sys.argv[2] if len(sys.argv) > 2 else ((src[:-4] + "_patched.exe") if src.lower().endswith(".exe") else (src + "_patched"))
     patch_exe(src, dst)
