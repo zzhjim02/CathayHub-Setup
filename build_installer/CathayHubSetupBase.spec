@@ -2,10 +2,10 @@
 
 
 a = Analysis(
-    ['D:\\我的软件创作库\\CathaySetup\\hub_wizard.py'],
+    ['C:\\Users\\zzhjim\\WorkBuddy\\2026-12-27-23-43-58\\_CathayHub-Setup\\hub_wizard.py'],
     pathex=[],
     binaries=[],
-    datas=[('D:\\我的软件创作库\\CathaySetup\\assets\\7za.exe', '.')],
+    datas=[('C:\\Users\\zzhjim\\WorkBuddy\\2026-12-27-23-43-58\\_CathayHub-Setup\\assets\\7za.exe', '.'), ('C:\\Users\\zzhjim\\WorkBuddy\\2026-12-27-23-43-58\\_CathayHub-Setup\\version.json', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -35,5 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['D:\\我的软件创作库\\CathaySetup\\assets\\hub_icon.ico'],
+    icon=['C:\\Users\\zzhjim\\WorkBuddy\\2026-12-27-23-43-58\\_CathayHub-Setup\\assets\\hub_icon.ico'],
 )
