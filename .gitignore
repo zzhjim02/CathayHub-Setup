@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+/dist/
+/_test/*.cathaydata
+/_test/res_*.json
+/_test/result_*.json
+/_ocr_probe/
+/CathaySetup_scratch_*/
