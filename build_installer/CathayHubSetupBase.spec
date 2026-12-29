@@ -35,4 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=['D:\\我的软件创作库\\CathaySetup\\assets\\hub_icon.ico'],
 )
