@@ -13,6 +13,7 @@
 | `tools/patch_suite_embed.py` | 修补全家桶 `embed.plan_install`：全局放行所有 `version.json` |
 | `tools/patch_suite_legacy.py` | 修补全家桶 `suite` 模块：旧目录纠正、升级前清理旧程序文件、Finder 索引保护 |
 | `tools/patch_suite_version.py` | 修正全家桶内 `hub_wizard` 写死的旧版本号（`APP_VERSION` 与 `version.json` 模板） |
+| `tools/patch_suite_home.py` | `home_exe` 本地已装 HOME 优先；`_is_user` 识别 home 运行数据；欢迎页更新提示；完成页无法打开 HOME 时禁用选项 |
 | `tools/extract_icon.py` | 从旧版 exe 提取原始多尺寸图标（PE 资源 RT_ICON / RT_GROUP_ICON → .ico） |
 | `tools/simulate_upgrade.py` | 无头模拟「旧版已安装」状态，验证升级逻辑（假注册表 + 假目录） |
 | `installer/`、`hub_wizard.py` | 一键安装 exe 的安装核心（检测旧版、清理旧程序文件、保留个人数据、覆盖、回滚） |
@@ -56,6 +57,8 @@
    python tools/patch_suite_legacy.py <上一步产物> <新全家桶.exe>
    # ③ 修正写死的旧版本号（hub_wizard 的 APP_VERSION / version.json 模板）
    python tools/patch_suite_version.py <上一步产物> <新全家桶.exe> --module hub_wizard --old 0.5.26 --new 0.5.32
+   # ④ HOME 相关：本地已装且同版本则不重装、完成页调用本地 CathayHome；无 HOME 时选项禁用
+   python tools/patch_suite_home.py <上一步产物> <新全家桶.exe>
    ```
 
    打完后 `新全家桶.exe --selftest` 应返回 `"ok": true`，并用 `tools/simulate_upgrade.py` 复验。
@@ -86,6 +89,7 @@
 - **版本号写死**：全家桶 exe 里的 `hub_wizard` 模块把 `APP_VERSION='0.5.26'` 写死，且 `_post` 的
   PowerShell 模板里 `version.json` 内容也写死 `0.5.26` → 装完注册表 `DisplayVersion` / 界面仍显示 0.5.26。
   用 `patch_suite_version.py` 替换为 `0.5.32`。数据包/绿色版里的程序文件本身是一致的。
+- **HOME 与升级提示**：`home` 的同版本检测忽略其运行数据 `_internal/data/`（否则跑过 CathayHome 后永远被判有变化、默认勾选重装）；`home_exe` 优先取本地已装位置（注册表 `CathayPLUS.home`），本地已有/缺 PLUS 包时完成页直接调本地 CathayHome；本地也没有时完成页选项置灰禁用。欢迎页注明：版本不同才覆盖升级、版本相同默认沿用本地。
 - **图标**：从旧 exe 用 pefile 提 RT_ICON/RT_GROUP_ICON 拼 .ico；`--icon` 打包。
   资源一致但资源管理器还显示旧图标 → 图标缓存问题（`ie4uinit -show` 或重启 explorer.exe）。
 - **代理（Clash）**：git push 用
