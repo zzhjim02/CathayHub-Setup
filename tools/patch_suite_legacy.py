@@ -368,6 +368,43 @@ def _run_plus(plan, pkg, lo, hi, on_progress, on_log, cancel_cb):
 NEW_INSTALL_SRC = r'''
 def install(plan, pkgs, on_progress, on_log, cancel_cb):
     import os
+    # 校正控制面板（卸载项）里的旧程序名：旧版安装器把版本号拼进了 DisplayName，
+    # 规范名 = catalog 的 name + ' ' + title（无版本号）。无论本次是否勾选安装该组件都校正。
+    try:
+        import winreg as _wr
+        _base = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+        _names = {}
+        try:
+            for _a in C.APPS:
+                _names[str(_a.get('id') or '')] = (str(_a.get('name') or '') + ' ' + str(_a.get('title') or '')).strip()
+        except Exception:
+            _names = {}
+        try:
+            _k = _wr.OpenKey(_wr.HKEY_CURRENT_USER, _base)
+            _subs = []
+            _i = 0
+            while True:
+                try:
+                    _subs.append(_wr.EnumKey(_k, _i))
+                except OSError:
+                    break
+                _i += 1
+            _wr.CloseKey(_k)
+            for _n in _subs:
+                if not _n.startswith('CathayPLUS.'):
+                    continue
+                _disp = _names.get(_n.split('.', 1)[1]) or ''
+                if not _disp:
+                    continue
+                try:
+                    with _wr.OpenKey(_wr.HKEY_CURRENT_USER, _base + '\\' + _n, 0, _wr.KEY_SET_VALUE) as _sk:
+                        _wr.SetValueEx(_sk, 'DisplayName', 0, _wr.REG_SZ, _disp)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+    except Exception:
+        pass
     units = plan.units()
     if not units:
         raise RuntimeError('没有选择任何要安装的软件')

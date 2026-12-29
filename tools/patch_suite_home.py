@@ -118,8 +118,6 @@ def _outer(_exp_ver, _installed_ver, _pkg_specs, _same_pkgs, self):
                                         _files.append(_r)
                                 except Exception:
                                     _files = []
-                                if not _files:
-                                    _files = ['data/db/aliyun.db', 'data/db/baidu_pan.db']
                                 _need = False
                                 for _r in _files:
                                     if not os.path.isfile(os.path.join(loc, _r.replace('/', os.sep))):
