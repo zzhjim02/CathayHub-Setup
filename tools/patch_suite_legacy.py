@@ -95,6 +95,145 @@ def _run_plus(plan, pkg, lo, hi, on_progress, on_log, cancel_cb):
 '''
 
 
+NEW_INSTALL_SRC = r'''
+def install(plan, pkgs, on_progress, on_log, cancel_cb):
+    import os
+    units = plan.units()
+    if not units:
+        raise RuntimeError('没有选择任何要安装的软件')
+    missing = missing_for(plan.checked, pkgs)
+    if missing:
+        raise RuntimeError('缺少数据包，无法安装：' + '、'.join(missing))
+
+    def _clean_old(kind, plan, pkgs, on_log):
+        import os
+        try:
+            import embed
+            import catalog as _cat
+        except Exception:
+            return
+        USER_EXT = ('.json', '.ini', '.cfg', '.conf', '.db', '.sqlite', '.sqlite3', '.csv',
+                    '.txt', '.log', '.yaml', '.yml', '.toml', '.xml', '.md', '.qss',
+                    '.pdf', '.epub', '.bak')
+        HUB_KEEP = {
+            'cathayviewer_settings.json', 'cathayviewer_index.db',
+            'shared\\launcher.json', 'shared\\path_mapping.json',
+            'config\\person_alias.csv', 'config\\publishers.csv',
+            'config\\shelf_settings_readonly_ref.json',
+            'runtime\\indexes.json', 'runtime\\hub_theme.qss',
+            '_internal_search\\cathaysearch.ini',
+            '_internal_search\\cathaysearch\\config\\person_alias.csv',
+            '_internal_search\\cathaysearch\\config\\publishers.csv',
+            '_internal_viewer\\config\\person_alias.csv',
+            '_internal_viewer\\config\\publishers.csv',
+            '_internal_viewer\\config\\shelf_settings_readonly_ref.json',
+        }
+        items = []
+        if kind == 'plus' and _cat is not None:
+            pkg = pkgs.get('plus')
+            if not pkg:
+                return
+            try:
+                fs = [f.replace('/', '\\').strip('\\') for f in embed.list_archive_files(pkg)]
+            except Exception:
+                return
+            by = {}
+            for f in fs:
+                ps = f.split('\\')
+                if len(ps) >= 2:
+                    by.setdefault(ps[0].lower(), set()).add('\\'.join(ps[1:]).lower())
+            legacy = getattr(plan, 'legacy', None) or {}
+            for a in _cat.APPS:
+                aid = a['id']
+                d = plan.target_dir(aid)
+                old = legacy.get(aid)
+                if old and os.path.isdir(old) and not os.path.exists(d):
+                    try:
+                        os.makedirs(os.path.dirname(d.rstrip('\\/')), exist_ok=True)
+                        os.rename(old, d)
+                        on_log('已纠正旧版安装路径：' + os.path.basename(old.rstrip('\\/')) + ' → ' + os.path.basename(d.rstrip('\\/')))
+                    except OSError:
+                        pass
+                newset = by.get(str(a.get('src_key') or aid).lower()) or set()
+                if newset and os.path.isdir(d):
+                    items.append((aid, d, newset))
+        elif kind == 'hub':
+            pkg = pkgs.get('hub')
+            d = plan.target_dir('hub')
+            if pkg and os.path.isdir(d):
+                try:
+                    fs = [f.replace('/', '\\').strip('\\') for f in embed.list_archive_files(pkg)]
+                except Exception:
+                    return
+                if fs:
+                    items.append(('hub', d, {f.lower() for f in fs}))
+        elif kind == 'pro':
+            pkg = pkgs.get('pro')
+            d = plan.target_dir('ocr_pro')
+            if pkg and os.path.isdir(d):
+                try:
+                    fs = [f.replace('/', '\\').strip('\\') for f in embed.list_archive_files(pkg)]
+                except Exception:
+                    return
+                newset = set()
+                for f in fs:
+                    ps = f.split('\\')
+                    if len(ps) >= 2:
+                        newset.add('\\'.join(ps[1:]).lower())
+                    else:
+                        newset.add(f.lower())
+                items.append(('ocr_pro', d, newset))
+        for aid, d, newset in items:
+            removed = kept = 0
+            for root, dirs, files in os.walk(d):
+                for fn in files:
+                    fp = os.path.join(root, fn)
+                    rel = os.path.relpath(fp, d).replace('/', '\\').lower()
+                    if rel in newset:
+                        continue
+                    ext = os.path.splitext(fn)[1].lower()
+                    if aid == 'hub' and (rel in HUB_KEEP or rel.startswith('runtime\\incoming\\')):
+                        kept += 1
+                        continue
+                    if ext in USER_EXT:
+                        kept += 1
+                        continue
+                    try:
+                        os.remove(fp)
+                        removed += 1
+                    except OSError:
+                        pass
+            if removed or kept:
+                on_log('旧版清理（' + aid + '）：删除旧程序文件 ' + str(removed) + ' 个，保留用户文件 ' + str(kept) + ' 个')
+
+    total = sum(unit_mb(k, plan, p) for k, p in units)
+    acc = 0.0
+    on_log('安装顺序：' + ' → '.join(UNIT_LABELS[k] for k, _ in units))
+    for kind, payload in units:
+        w = unit_mb(kind, plan, payload)
+        lo = acc / total * 100.0
+        acc += w
+        hi = acc / total * 100.0
+        if cancel_cb and cancel_cb():
+            raise Cancelled()
+        on_log('—— 开始安装 ' + UNIT_LABELS[kind] + ' ——')
+        try:
+            _clean_old(kind, plan, pkgs, on_log)
+        except Exception as e:
+            on_log('旧版清理跳过：' + str(e))
+        if kind == 'plus':
+            _run_plus(plan, pkgs['plus'], lo, hi, on_progress, on_log, cancel_cb)
+        elif kind == 'pro':
+            _run_pro(plan, pkgs['pro'], lo, hi, on_progress, on_log, cancel_cb)
+        elif kind == 'finder':
+            _run_finder(plan, pkgs, lo, hi, on_progress, on_log, cancel_cb)
+        elif kind == 'hub':
+            _run_hub(plan, pkgs['hub'], lo, hi, on_progress, on_log, cancel_cb)
+        on_progress(hi, UNIT_LABELS[kind] + ' 完成')
+    on_progress(100, '全部完成')
+'''
+
+
 def pick_code(src: str, name: str) -> types.CodeType:
     top = compile(src, "suite.py", "exec")
     for c in top.co_consts:
@@ -106,8 +245,9 @@ def pick_code(src: str, name: str) -> types.CodeType:
 def patch_suite(co_old: types.CodeType) -> types.CodeType:
     new_init = pick_code(NEW_INIT_SRC, "__init__")
     new_run = pick_code(NEW_RUN_SRC, "_run_plus")
+    new_install = pick_code(NEW_INSTALL_SRC, "install")
     consts = list(co_old.co_consts)
-    hit_init = hit_run = False
+    hit_init = hit_run = hit_install = False
     for i, c in enumerate(consts):
         if isinstance(c, types.CodeType) and c.co_name == "Plan":
             cc = list(c.co_consts)
@@ -119,8 +259,11 @@ def patch_suite(co_old: types.CodeType) -> types.CodeType:
         elif isinstance(c, types.CodeType) and c.co_name == "_run_plus":
             consts[i] = new_run
             hit_run = True
-    if not (hit_init and hit_run):
-        raise RuntimeError(f"替换失败：init={hit_init} run={hit_run}")
+        elif isinstance(c, types.CodeType) and c.co_name == "install":
+            consts[i] = new_install
+            hit_install = True
+    if not (hit_init and hit_run and hit_install):
+        raise RuntimeError(f"替换失败：init={hit_init} run={hit_run} install={hit_install}")
     return co_old.replace(co_consts=tuple(consts))
 
 
