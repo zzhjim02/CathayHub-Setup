@@ -183,6 +183,22 @@ def install(plan, pkgs, on_progress, on_log, cancel_cb):
                     else:
                         newset.add(f.lower())
                 items.append(('ocr_pro', d, newset))
+        elif kind == 'finder':
+            d = plan.target_dir('finder')
+            if os.path.isdir(d):
+                newset = set()
+                for key in ('main', 'extra'):
+                    pkgp = pkgs.get(key)
+                    if not pkgp:
+                        continue
+                    try:
+                        fs = [f.replace('/', '\\').strip('\\') for f in embed.list_archive_files(pkgp)]
+                    except Exception:
+                        fs = []
+                    for f in fs:
+                        newset.add(f.lower())
+                if newset:
+                    items.append(('finder', d, newset))
         for aid, d, newset in items:
             removed = kept = 0
             for root, dirs, files in os.walk(d):
@@ -206,6 +222,38 @@ def install(plan, pkgs, on_progress, on_log, cancel_cb):
             if removed or kept:
                 on_log('旧版清理（' + aid + '）：删除旧程序文件 ' + str(removed) + ' 个，保留用户文件 ' + str(kept) + ' 个')
 
+    def _stash_local_dbs(plan, on_log):
+        import os
+        moved = []
+        dbdir = os.path.join(plan.target_dir('finder'), 'data', 'db')
+        if os.path.isdir(dbdir):
+            for nm in ('local_files.db', 'aliyun.db', 'baidu_pan.db'):
+                fp = os.path.join(dbdir, nm)
+                if os.path.isfile(fp):
+                    tmp = fp + '.cathaykeep'
+                    try:
+                        if os.path.exists(tmp):
+                            os.remove(tmp)
+                        os.replace(fp, tmp)
+                        moved.append((fp, tmp))
+                    except OSError:
+                        pass
+        if moved:
+            on_log('保留现有本地索引库：' + '、'.join(os.path.basename(a) for a, _ in moved) + '（一律不覆盖）')
+        return moved
+
+    def _restore_local_dbs(moved, on_log):
+        import os
+        for fp, tmp in moved:
+            try:
+                if os.path.exists(fp):
+                    os.remove(fp)
+                os.replace(tmp, fp)
+            except OSError:
+                pass
+        if moved:
+            on_log('已恢复现有本地索引库：' + '、'.join(os.path.basename(a) for a, _ in moved))
+
     total = sum(unit_mb(k, plan, p) for k, p in units)
     acc = 0.0
     on_log('安装顺序：' + ' → '.join(UNIT_LABELS[k] for k, _ in units))
@@ -226,7 +274,11 @@ def install(plan, pkgs, on_progress, on_log, cancel_cb):
         elif kind == 'pro':
             _run_pro(plan, pkgs['pro'], lo, hi, on_progress, on_log, cancel_cb)
         elif kind == 'finder':
-            _run_finder(plan, pkgs, lo, hi, on_progress, on_log, cancel_cb)
+            _moved = _stash_local_dbs(plan, on_log)
+            try:
+                _run_finder(plan, pkgs, lo, hi, on_progress, on_log, cancel_cb)
+            finally:
+                _restore_local_dbs(_moved, on_log)
         elif kind == 'hub':
             _run_hub(plan, pkgs['hub'], lo, hi, on_progress, on_log, cancel_cb)
         on_progress(hi, UNIT_LABELS[kind] + ' 完成')
