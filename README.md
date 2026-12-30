@@ -11,7 +11,7 @@
 | `tools/build_package.py` | 从软件交付目录生成 `.cathaydata` 数据包（7z，排除个人数据） |
 | `tools/build_installer.py` | 生成单文件一键安装 exe：PyQt6 向导 + 内嵌数据包（`--icon` 用 `assets/hub_icon.ico`） |
 | `tools/patch_suite_embed.py` | 修补全家桶 `embed.plan_install`：全局放行所有 `version.json` |
-| `tools/patch_suite_legacy.py` | 修补全家桶 `suite` 模块：旧目录纠正、升级前清理旧程序文件、Finder 索引保护 |
+| `tools/patch_suite_legacy.py` | 修补全家桶 `suite` 模块：旧目录纠正、升级前清理旧程序文件、Finder 索引保护；安装前把 `C.APPS[].version` 同步成数据包真实版本（防 InstallWorker 把 version.json/DisplayVersion 写回旧 catalog 值） |
 | `tools/patch_suite_version.py` | 修正全家桶内 `hub_wizard` 写死的旧版本号（`APP_VERSION` 与 `version.json` 模板） |
 | `tools/patch_suite_home.py` | 默认勾选判定 `_detect_same`（按版本号比较 + Finder 公开版特例）；`home_exe` 本地已装 HOME 优先；`_is_user`/`_ignored`/`_same_pkgs` 修补；欢迎页更新提示；完成页无法打开 HOME 时禁用选项 |
 | `tools/extract_icon.py` | 从旧版 exe 提取原始多尺寸图标（PE 资源 RT_ICON / RT_GROUP_ICON → .ico） |
@@ -142,6 +142,9 @@
     教训：曾加过"安装开头无条件校正所有 CathayPLUS.* DisplayName"，被用户明确否决并撤回（"没覆盖安装就别动"）。
   - 界面标题的「（已装 v…，无更新）/（已装 v… → 本次 v…）」只写进 `suite.COMPONENTS` 副本的 `title`（`plus_component` 是新建 dict，
     不会污染 `catalog.APPS`），不要把它带进注册表/卸载项/快捷方式名。
+- **安装器写 version.json / DisplayVersion 用内置 catalog 的 version（会写回旧版）**：`wizard.InstallWorker._run_powershell` 从生成脚本的
+  `-Name 'DisplayVersion' -Value '…'` 行解析出 `ver` 再写 `<安装目录>\version.json`；`ver` 来自 `C.APPS[].version`（catalog 写死）。
+  修法（2026-12-30）：`_run_plus` 安装前用 `7za e -so` 读数据包里的版本说明文件，把 `C.APPS[].version` 同步为真实版本（pdg 0.2.7 / shelf 0.5.8 …）。
 - **子进程黑框**：任何自建的 `subprocess` 调 `7za` 等（如 `_pkg_crc_map`/`_pkg_read_text`）必须带
   `creationflags=0x08000000`（CREATE_NO_WINDOW），否则 GUI 向导打开会闪黑框。原装 `wizard._load_pkg` 已有此写法。
 - **BUG 记录**：

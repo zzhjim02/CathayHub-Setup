@@ -220,19 +220,19 @@ def __init__(self):
         try:
             _pk = globals().get('_LAST_PKGS') or {}
             _pp = _pk.get('plus') or ''
-            if not _pp or not _old or not os.path.isfile(_pp):
+            if not _pp or not os.path.isfile(_pp):
                 return ''
             _rel = _PKG_VER_FILE.get(_cid)
             if not _rel:
                 return ''
-            _inst = os.path.join(_loc, _rel.replace('/', os.sep))
-            if not os.path.isfile(_inst):
-                return ''
             _src = _PKG_SRC_DIR.get(_cid, _cid)
-            _key = (_src + '\\' + _rel.replace('/', '\\')).lower()
-            _cm = _pkg_crc_map(_pp)
-            if _cm and _cm.get(_key) == _crc32_file(_inst):
-                return _old
+            if _old and _loc:
+                _inst = os.path.join(_loc, _rel.replace('/', os.sep))
+                if os.path.isfile(_inst):
+                    _key = (_src + '\\' + _rel.replace('/', '\\')).lower()
+                    _cm = _pkg_crc_map(_pp)
+                    if _cm and _cm.get(_key) == _crc32_file(_inst):
+                        return _old
             _txt = _pkg_read_text(_pp, (_src + '/' + _rel))
             if _txt:
                 _cfg = _VER_CFG.get(_cid) or (None, None, None)
@@ -323,6 +323,52 @@ def __init__(self):
 
 NEW_RUN_SRC = r'''
 def _run_plus(plan, pkg, lo, hi, on_progress, on_log, cancel_cb):
+    # 安装器（wizard.InstallWorker）写注册表 DisplayVersion 与安装目录 version.json 时用的是 C.APPS 里内置的
+    # version（可能落后于数据包，如 PDG 写死 0.2.0）→ 安装前从数据包里读各组件的真实版本（版本说明文件），
+    # 同步进 C.APPS 的 version，否则覆盖/全新安装后 version.json 会被写回旧版本号。
+    try:
+        import subprocess as _sp
+        import re as _re2
+        _pk = globals().get('_LAST_PKGS') or {}
+        _pp = _pk.get('plus') or ''
+        _sz = E.sevenz_exe() if hasattr(E, 'sevenz_exe') else ''
+        _pkgver = {
+            'shelf': ('shelf', 'CathayShelf/.version', r'v?(\d+\.\d+\.\d+)'),
+            'pdg': ('pdg', '使用说明.txt', r'v(\d+\.\d+\.\d+)'),
+            'ocr': ('ocr_lite', 'README.md', r'^# .*v(\d+\.\d+\.\d+)'),
+            'dir': ('dir', '版本.txt', r'v?(\d+\.\d+\.\d+)'),
+        }
+        _nv_map = {}
+        for _c in COMPONENTS:
+            _cid = str(_c.get('id') or '')
+            _nv = str(_c.get('_new_ver') or '').strip()
+            if _cid and _nv:
+                _nv_map[_cid] = _nv
+        if _pp and os.path.isfile(_pp) and _sz and os.path.isfile(_sz):
+            _sel_ids = set(plan.selected_plus_apps() or [])
+            for _cid in _sel_ids:
+                _spec = _pkgver.get(_cid)
+                if not _spec:
+                    continue
+                _src, _rel, _fpat = _spec
+                try:
+                    _pr = _sp.run([_sz, 'e', '-so', '-sccUTF-8', _pp, (_src + '/' + _rel)],
+                                  capture_output=True, creationflags=0x08000000)
+                    if _pr.returncode == 0:
+                        _txt = _pr.stdout.decode('utf-8', 'ignore')
+                        for _ln in _txt.splitlines()[:8]:
+                            _m = _re2.search(_fpat, _ln)
+                            if _m:
+                                _nv_map[_cid] = _m.group(1)
+                                break
+                except Exception:
+                    pass
+        for _a in (getattr(C, 'APPS', None) or []):
+            _nv = _nv_map.get(str(_a.get('id') or ''))
+            if _nv:
+                _a['version'] = _nv
+    except Exception:
+        pass
     legacy = getattr(plan, 'legacy', None) or {}
     for cid, old in legacy.items():
         new = plan.target_dir(cid)
