@@ -223,6 +223,22 @@ def __init__(self):
             _pp = _pk.get('plus') or ''
             if not _pp or not os.path.isfile(_pp):
                 return ''
+            # 组件级 version.json 最高优先（与「已装版本」判定一致）：
+            # 已装目录里的 version.json 与包内 CRC 相同 → 本次 = 已装（快）；否则读包内 version.json 的 version。
+            _src0 = _PKG_SRC_DIR.get(_cid, _cid)
+            try:
+                _vp_inst = os.path.join(_loc.rstrip('\\/'), 'version.json') if _loc else ''
+                _cm0 = _pkg_crc_map(_pp)
+                if _old and _vp_inst and os.path.isfile(_vp_inst) and _cm0 and _cm0.get((_src0 + '\\version.json').lower()) == _crc32_file(_vp_inst):
+                    return _old
+                _vjt = _pkg_read_text(_pp, (_src0 + '/version.json'))
+                if _vjt:
+                    import re as _re0
+                    _mv = _re0.search(r'"version"\s*:\s*"v?(\d+\.\d+\.\d+)"', _vjt)
+                    if _mv:
+                        return _mv.group(1)
+            except Exception:
+                pass
             if _cid in ('extract', 'restore', 'repair'):
                 # 这三个没有版本说明文件：从数据包里该组件顶层主程序 exe 文件名解析版本
                 _g = globals()

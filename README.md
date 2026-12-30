@@ -146,7 +146,7 @@
   `-Name 'DisplayVersion' -Value '…'` 行解析出 `ver` 再写 `<安装目录>\version.json`；`ver` 来自 `C.APPS[].version`（catalog 写死）。
   修法（2026-12-30，覆盖全部 8 个 PLUS 组件）：`_run_plus` 安装前把 `C.APPS[].version` 同步为数据包真实版本 ——
   shelf/pdg/ocr/dir/home 读包内版本说明文件（可 `7za e -so`），extract/restore/repair 从包内顶层主程序 exe 文件名解析（`7za l -slt`）；
-  `Plan._pkg_new_ver` 同步支持 extract/restore/repair，避免以后升级被误判「无更新」。dir/home 目前无版本文件仍用 catalog（0.1.1 / 1.0.0，与包一致），
+  `Plan._pkg_new_ver` 同步支持 extract/restore/repair，避免以后升级被误判「无更新」。 2026-12-30 晚：PLUS 数据包 7 个组件都补了组件级 `version.json`，`_pkg_new_ver` 改为 **version.json 最高优先**（与已装判定一致）。dir/home 目前无版本文件仍用 catalog（0.1.1 / 1.0.0，与包一致），
   以后升级时在数据包放 `dir\版本.txt` / `home\version.json` 即可自动跟随。
 - **子进程黑框**：任何自建的 `subprocess` 调 `7za` 等（如 `_pkg_crc_map`/`_pkg_read_text`）必须带
   `creationflags=0x08000000`（CREATE_NO_WINDOW），否则 GUI 向导打开会闪黑框。原装 `wizard._load_pkg` 已有此写法。
