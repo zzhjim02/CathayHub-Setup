@@ -165,6 +165,7 @@ def __init__(self):
         'pdg': '使用说明.txt',
         'ocr': 'README.md',
         'dir': '版本.txt',
+        'home': 'version.json',
     }
     _PKG_SRC_DIR = {'ocr': 'ocr_lite'}
 
@@ -221,6 +222,29 @@ def __init__(self):
             _pk = globals().get('_LAST_PKGS') or {}
             _pp = _pk.get('plus') or ''
             if not _pp or not os.path.isfile(_pp):
+                return ''
+            if _cid in ('extract', 'restore', 'repair'):
+                # 这三个没有版本说明文件：从数据包里该组件顶层主程序 exe 文件名解析版本
+                _g = globals()
+                _pl = _g.get('_LAST_PLUS_PATHS')
+                if not isinstance(_pl, list):
+                    import subprocess as _sp3
+                    _pl = []
+                    try:
+                        _sz3 = E.sevenz_exe() if hasattr(E, 'sevenz_exe') else ''
+                        if _sz3 and os.path.isfile(_sz3):
+                            _pr3 = _sp3.run([_sz3, 'l', '-slt', '-sccUTF-8', _pp], capture_output=True, creationflags=0x08000000)
+                            _lt3 = _pr3.stdout.decode('utf-8', 'replace')
+                            _pl = [ln[7:].strip() for ln in _lt3.splitlines() if ln.startswith('Path = ')]
+                    except Exception:
+                        _pl = []
+                    _g['_LAST_PLUS_PATHS'] = _pl
+                import re as _re3
+                _rx3 = _re3.compile(r'^' + _re3.escape(_cid) + r'\\[^\\]+?(\d+\.\d+\.\d+)[^\\]*\.exe$', _re3.I)
+                for _pth3 in _pl:
+                    _m3 = _rx3.match(_pth3)
+                    if _m3:
+                        return _m3.group(1)
                 return ''
             _rel = _PKG_VER_FILE.get(_cid)
             if not _rel:
@@ -337,6 +361,7 @@ def _run_plus(plan, pkg, lo, hi, on_progress, on_log, cancel_cb):
             'pdg': ('pdg', '使用说明.txt', r'v(\d+\.\d+\.\d+)'),
             'ocr': ('ocr_lite', 'README.md', r'^# .*v(\d+\.\d+\.\d+)'),
             'dir': ('dir', '版本.txt', r'v?(\d+\.\d+\.\d+)'),
+            'home': ('home', 'version.json', r'"version"\s*:\s*"v?(\d+\.\d+\.\d+)"'),
         }
         _nv_map = {}
         for _c in COMPONENTS:
@@ -344,8 +369,8 @@ def _run_plus(plan, pkg, lo, hi, on_progress, on_log, cancel_cb):
             _nv = str(_c.get('_new_ver') or '').strip()
             if _cid and _nv:
                 _nv_map[_cid] = _nv
-        if _pp and os.path.isfile(_pp) and _sz and os.path.isfile(_sz):
-            _sel_ids = set(plan.selected_plus_apps() or [])
+        _sel_ids = set(plan.selected_plus_apps() or [])
+        if _pp and os.path.isfile(_pp) and _sz and os.path.isfile(_sz) and _sel_ids:
             for _cid in _sel_ids:
                 _spec = _pkgver.get(_cid)
                 if not _spec:
@@ -363,6 +388,23 @@ def _run_plus(plan, pkg, lo, hi, on_progress, on_log, cancel_cb):
                                 break
                 except Exception:
                     pass
+            # 没有版本说明文件的组件（extract/restore/repair）：从数据包里主程序 exe 文件名里解析版本
+            try:
+                _pr2 = _sp.run([_sz, 'l', '-slt', '-sccUTF-8', _pp], capture_output=True, creationflags=0x08000000)
+                if _pr2.returncode == 0:
+                    _lt2 = _pr2.stdout.decode('utf-8', 'replace')
+                    _paths2 = [ln[7:].strip() for ln in _lt2.splitlines() if ln.startswith('Path = ')]
+                    for _cid2 in ('extract', 'restore', 'repair'):
+                        if _cid2 not in _sel_ids:
+                            continue
+                        _rx2 = _re2.compile(r'^' + _re2.escape(_cid2) + r'\\[^\\]+?(\d+\.\d+\.\d+)[^\\]*\.exe$', _re2.I)
+                        for _pth2 in _paths2:
+                            _m2 = _rx2.match(_pth2)
+                            if _m2:
+                                _nv_map[_cid2] = _m2.group(1)
+                                break
+            except Exception:
+                pass
         for _a in (getattr(C, 'APPS', None) or []):
             _nv = _nv_map.get(str(_a.get('id') or ''))
             if _nv:
